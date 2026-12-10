@@ -1,22 +1,106 @@
 # ODNN-OAM-sorter-turbulence
-Optimization, turbulence phase-screen generation, and optical channel impairment analysis scripts for a diffractive optical neural network (ODNN) OAM mode sorter.
+Optimization, turbulence phase-screen generation, and misalignment analysis scripts for a two-layer diffractive optical neural network (ODNN) OAM mode sorter.
 
 
-Note on PyTorch & GPU support: requirements.txt installs the default torch package. If you are running on a CUDA-enabled GPU, install the matching CUDA build from pytorch.org for significantly faster optimization and propagation.
 
-How to use
+Files
 
-1. Train the ODNN OAM SorterRun the optimization script to design the two-layer diffractive phase plates using band-limited Angular Spectrum Propagation:python train_odnn_oam_sorter.py
+-----
 
-Configuration: Adjust optical grid size (H, W, pixel_size), wavelength, layer spacing, detector geometry, regularization (tv_weights), and output directory (out_dir) inside the Cfg class.Early stopping: Press Ctrl+C at any point during training to stop early and still save the current model and figures.Key outputs (in runs/ODNN_output/ by default):final.pt — Essential checkpoint containing the trained phase-plate parameters (state_dict) and optical configuration (cfg) required by all downstream evaluation scripts.input_layer1_l{+1,-1}_*.png — Incident beams arriving at Layer 1 (for verifying grid size and sampling).phase_layer{1..N}.{npy, _hsv.png} — Optimized wrapped phase masks.output_l{+1,-1}_*.png & power_matrix.{png, npy} — Output-plane beam profiles and fractional power coupled into each circular detector aperture.
+- train_odnn_oam_sorter.py   : Optimizes the two-layer diffractive phase plates and saves final.pt.
 
-2. Evaluate the Trained SorterOnce final.pt is generated, run the evaluation script to inspect intermediate fields, zoomed-in detector spots, and performance on OAM $\ell = +1$, $\ell = -1$, and composite superposition beams:python eval_odnn_oam_sorter.py
+- eval_odnn_oam_sorter.py    : Evaluates final.pt on OAM +1, -1, and composite beams (with optional turbulence and lateral shift).
+
+- generate_turbulence_screen.m : MATLAB script to generate .mat turbulence phase screens sized for the Python simulations.
+
+- sweep_misalignments.py     : Runs one-at-a-time misalignment sweeps (layer X/Y shift, axial defocus, and X/Y angular tilt).
+
+- requirements.txt           : Python dependencies.
 
 
-Configuration: Update EvalCfg.model_path to point to your final.pt file (defaults to runs/ODNN_output/final.pt) and set EvalCfg.out_dir for the output plots.
 
-Optional turbulence: Set EvalCfg.w0_over_r0 > 0 and place the corresponding .mat phase screen at <turb_folder>/Turbulence_w0r0_<w0_over_r0:.2f>.mat. The 2D phase array (in radians) must match the exact (H, W) grid dimensions stored in final.pt (e.g., 1400 x 1400). Set w0_over_r0 = 0.0 for an undisturbed beam.
+Installation
 
-Optional lateral misalignment: Set test_jitter_layer (0 = Layer 1, 1 = Layer 2) along with jitter_dx_mm / jitter_dy_mm to test zero-padded lateral shifts.
+------------
 
-Key outputs (in eval_results/odnn_eval/ by default):LoadedPhase_Layer{1..N}.{npy, _hsv.png} — Trained phase masks extracted from final.pt.0_InitialWaist_*, 1_IncidentOnL1_*, 2_AfterLayer*, 3_FinalOutput_* — Amplitude, intensity (cmr.lavender), and phase (hsv) maps at every plane.3_FinalOutput_*_zoom_{D1,D2}_*.png — Magnified amplitude, intensity, and phase views centered on each target detector aperture.fractional_matrix_*.{png, npy} — Full (3×2) and single-mode (2×2) fractional power coupling matrices.
+Python 3.9+ is recommended. Install dependencies with:
+
+
+
+    pip install -r requirements.txt
+
+
+
+Note: If you have a CUDA-enabled GPU, install the matching CUDA version of PyTorch from https://pytorch.org/get-started/locally/ for faster runs.
+
+
+
+Usage
+
+-----
+
+
+
+1. Train the ODNN OAM Sorter
+
+    python train_odnn_oam_sorter.py
+
+
+
+- Edit parameters (grid size H/W, pixel_size, wavelength, layer_spacing, tv_weights, out_dir) in the Cfg class.
+
+- Press Ctrl+C at any time to stop early and still save the current checkpoint and plots.
+
+- Outputs (default: runs/ODNN_output/):
+
+  - final.pt : Trained model checkpoint and optical configuration required by all evaluation scripts.
+
+  - input_layer1_l{+1,-1}_*.png : Incident beams at Layer 1 (for checking grid size and sampling).
+
+  - phase_layer*.npy / .png : Optimized wrapped phase masks.
+
+  - output_l{+1,-1}_*.png and power_matrix.png/.npy : Output beams and detector coupling matrix.
+
+
+
+2. Generate Turbulence Phase Screens (Optional, MATLAB)
+
+    Run generate_turbulence_screen.m in MATLAB.
+
+
+
+- Requires FourierPhaseScreen.m from https://github.com/CadeRPhysics/SLTurbulence (not included here as it is third-party code), or any other phase-screen generator that outputs a 2D phase array in radians.
+
+- Set sim_width, sim_height, and pixel_um to match the trained model (default: 1400 x 1400, 2 um).
+
+- Saves Turbulence Phases/Turbulence_w0r0_<val>.mat in MATLAB v7 format for Python compatibility.
+
+
+
+3. Evaluate the Trained Sorter
+
+    python eval_odnn_oam_sorter.py
+
+
+
+- Set EvalCfg.model_path to your final.pt file (default: runs/ODNN_output/final.pt) and set EvalCfg.out_dir.
+
+- For turbulence, set EvalCfg.w0_over_r0 > 0 and place the matching .mat file in EvalCfg.turb_folder. The phase array dimensions must match (H, W) in final.pt. Set w0_over_r0 = 0.0 for an undisturbed beam.
+
+- For lateral misalignment, set test_jitter_layer (0 = Layer 1, 1 = Layer 2) and jitter_dx_mm / jitter_dy_mm.
+
+- Outputs (default: eval_results/odnn_eval/): loaded phase masks, full-plane fields (waist, Layer 1, intermediate layers, output), zoomed detector views, and fractional power matrices.
+
+
+
+4. Misalignment Tolerance Sweeps
+
+    python sweep_misalignments.py
+
+
+
+- Set SweepCfg.model_path to your final.pt file and customize the sweep lists (sweep_jitter_dx_mm, sweep_jitter_dy_mm, sweep_dz_mm, sweep_tilt_x_deg, sweep_tilt_y_deg). Set any list to [] to skip it.
+
+- Set save_example_fields = False to generate only CSV tables and tolerance curves.
+
+- Outputs (default: eval_results/misalignment_sweeps/): CSV files, efficiency and crosstalk plots for each sweep, and optional example field maps.
